@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   cancelStay,
+  completeStay,
   createStay,
+  fetchDailyReport,
   fetchHealth,
   fetchReschedules,
   fetchStays,
@@ -25,6 +27,8 @@ export default function App() {
   const [banner, setBanner] = useState(null);
   const [historyStayId, setHistoryStayId] = useState(null);
   const [historyRows, setHistoryRows] = useState([]);
+  const [reportDate, setReportDate] = useState("2026-12-20");
+  const [report, setReport] = useState(null);
 
   async function refreshList(nextStatus = statusFilter, nextPetName = petNameFilter) {
     try {
@@ -91,6 +95,33 @@ export default function App() {
       const data = await fetchReschedules(id);
       setHistoryStayId(id);
       setHistoryRows(data.history || []);
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleComplete(stay) {
+    const loyaltyCode = window.prompt(
+      `Nhập mã ưu đãi (tuỳ chọn, VD: PAW10) cho đơn #${stay.id}:`,
+      ""
+    );
+    if (loyaltyCode === null) return;
+    try {
+      const data = await completeStay(stay.id, loyaltyCode.trim());
+      setBanner({
+        type: "ok",
+        text: `Đã hoàn tất đơn #${stay.id}. Thực thu: ${data.stay.finalAmount.toLocaleString("vi-VN")} VND`,
+      });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleFetchReport() {
+    try {
+      const data = await fetchDailyReport(reportDate);
+      setReport(data);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -197,6 +228,9 @@ export default function App() {
                       <button type="button" onClick={() => handleReschedule(stay)}>
                         Đổi ngày
                       </button>{" "}
+                      <button type="button" onClick={() => handleComplete(stay)}>
+                        Hoàn tất
+                      </button>{" "}
                       <button type="button" onClick={() => handleCancel(stay.id)}>
                         Huỷ
                       </button>{" "}
@@ -246,6 +280,39 @@ export default function App() {
           </button>
         </div>
       )}
+
+      <div className="card">
+        <h3>Báo cáo theo ngày</h3>
+        <div className="filter-row">
+          <input
+            type="date"
+            value={reportDate}
+            onChange={(e) => setReportDate(e.target.value)}
+          />
+          <button type="button" onClick={handleFetchReport}>
+            Xem báo cáo
+          </button>
+        </div>
+        {report && (
+          <div>
+            <p>
+              <strong>Ngày {report.date}</strong>
+            </p>
+            <p>
+              Công suất: SMALL {report.capacity.SMALL.booked}/{report.capacity.SMALL.max} (còn{" "}
+              {report.capacity.SMALL.remaining}), LARGE {report.capacity.LARGE.booked}/
+              {report.capacity.LARGE.max} (còn {report.capacity.LARGE.remaining})
+            </p>
+            <p>
+              Doanh thu: {report.revenue.completedCount} đơn hoàn tất | Tổng tiền phòng:{" "}
+              {report.revenue.totalPrice.toLocaleString("vi-VN")} | Tổng phí đổi:{" "}
+              {report.revenue.totalFee.toLocaleString("vi-VN")} | Tổng giảm giá:{" "}
+              {report.revenue.totalDiscount.toLocaleString("vi-VN")} | Tổng thực thu:{" "}
+              {report.revenue.totalFinalAmount.toLocaleString("vi-VN")}
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

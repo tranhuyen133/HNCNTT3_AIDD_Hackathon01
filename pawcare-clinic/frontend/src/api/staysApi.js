@@ -40,6 +40,20 @@ export async function fetchReschedules(id) {
   return parseResponse(await fetch(`/api/stays/${id}/reschedules`));
 }
 
+export async function completeStay(id, loyaltyCode = "") {
+  return parseResponse(
+    await fetch(`/api/stays/${id}/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ loyaltyCode }),
+    })
+  );
+}
+
+export async function fetchDailyReport(date) {
+  return parseResponse(await fetch(`/api/reports/daily?date=${encodeURIComponent(date)}`));
+}
+
 export async function createStay(payload) {
   return parseResponse(
     await fetch("/api/stays", {

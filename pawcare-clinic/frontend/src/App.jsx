@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { cancelStay, createStay, fetchHealth, fetchStays } from "./api/staysApi";
+import {
+  cancelStay,
+  createStay,
+  fetchHealth,
+  fetchReschedules,
+  fetchStays,
+  rescheduleStay,
+} from "./api/staysApi";
 
 const INITIAL_FORM = {
   petName: "",
@@ -16,6 +23,8 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState("");
   const [petNameFilter, setPetNameFilter] = useState("");
   const [banner, setBanner] = useState(null);
+  const [historyStayId, setHistoryStayId] = useState(null);
+  const [historyRows, setHistoryRows] = useState([]);
 
   async function refreshList(nextStatus = statusFilter, nextPetName = petNameFilter) {
     try {
@@ -51,6 +60,37 @@ export default function App() {
       await cancelStay(id);
       setBanner({ type: "ok", text: `Đã huỷ đơn #${id}` });
       await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleReschedule(stay) {
+    const newDate = window.prompt(
+      `Nhập ngày nhận chuồng mới (YYYY-MM-DD) cho đơn #${stay.id} (${stay.petName}):`,
+      stay.checkInDate
+    );
+    if (!newDate) return;
+    try {
+      const data = await rescheduleStay(stay.id, newDate.trim());
+      setBanner({
+        type: "ok",
+        text: `Đã đổi lịch đơn #${stay.id}, phí đổi: ${data.fee.toLocaleString("vi-VN")} VND`,
+      });
+      if (historyStayId === stay.id) {
+        setHistoryRows(data.history || []);
+      }
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: err.message });
+    }
+  }
+
+  async function handleShowHistory(id) {
+    try {
+      const data = await fetchReschedules(id);
+      setHistoryStayId(id);
+      setHistoryRows(data.history || []);
     } catch (err) {
       setBanner({ type: "err", text: err.message });
     }
@@ -153,16 +193,59 @@ export default function App() {
                 <td>{stay.status}</td>
                 <td>
                   {stay.status === "BOOKED" && (
-                    <button type="button" onClick={() => handleCancel(stay.id)}>
-                      Huỷ
-                    </button>
+                    <>
+                      <button type="button" onClick={() => handleReschedule(stay)}>
+                        Đổi ngày
+                      </button>{" "}
+                      <button type="button" onClick={() => handleCancel(stay.id)}>
+                        Huỷ
+                      </button>{" "}
+                    </>
                   )}
+                  <button type="button" onClick={() => handleShowHistory(stay.id)}>
+                    Lịch sử
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {historyStayId !== null && (
+        <div className="card">
+          <h3>Lịch sử đổi lịch đơn #{historyStayId}</h3>
+          {historyRows.length === 0 ? (
+            <p>Chưa có lần đổi lịch nào.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Ngày cũ</th>
+                  <th>Ngày mới</th>
+                  <th>Báo trước (ngày)</th>
+                  <th>Phí</th>
+                  <th>Ngày thực hiện</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historyRows.map((item) => (
+                  <tr key={item.id}>
+                    <td>{item.oldCheckInDate}</td>
+                    <td>{item.newCheckInDate}</td>
+                    <td>{item.noticeDays}</td>
+                    <td>{item.fee.toLocaleString("vi-VN")}</td>
+                    <td>{item.rescheduledDate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <button type="button" onClick={() => setHistoryStayId(null)}>
+            Đóng lịch sử
+          </button>
+        </div>
+      )}
     </div>
   );
 }
